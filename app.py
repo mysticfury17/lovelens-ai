@@ -25,13 +25,11 @@ st.markdown("""
     background-size: 400% 400%;
     animation: gradientBG 12s ease infinite;
 }
-
 @keyframes gradientBG {
     0% {background-position: 0% 50%;}
     50% {background-position: 100% 50%;}
     100% {background-position: 0% 50%;}
 }
-
 .glass {
     background: rgba(255, 255, 255, 0.25);
     backdrop-filter: blur(15px);
@@ -41,12 +39,10 @@ st.markdown("""
     margin-bottom: 25px;
     animation: fadeInUp 0.8s ease forwards;
 }
-
 @keyframes fadeInUp {
     from {transform: translateY(20px); opacity: 0;}
     to {transform: translateY(0px); opacity: 1;}
 }
-
 .stButton>button {
     background: linear-gradient(90deg, #ff4b6e, #ff758c);
     color: white;
@@ -57,12 +53,10 @@ st.markdown("""
     border: none;
     transition: 0.3s;
 }
-
 .stButton>button:hover {
     transform: scale(1.05);
     box-shadow: 0px 0px 20px rgba(255, 75, 110, 0.6);
 }
-
 .score-text {
     font-size: 42px;
     font-weight: bold;
@@ -136,15 +130,27 @@ for i, q in enumerate(questions):
     answers.append(score_map[response])
 st.markdown("</div>", unsafe_allow_html=True)
 
+# ---------------- REVERSE SCORING (Future Safe) ----------------
+# (Currently all questions are positively framed.
+# If you add negative questions later, add their indices here.)
+negative_indices = []  
+
+processed_answers = []
+for idx, value in enumerate(answers):
+    if idx in negative_indices:
+        processed_answers.append(6 - value)
+    else:
+        processed_answers.append(value)
+
 # ---------------- FEATURE ENGINEERING ----------------
-EI = np.mean(answers[9:12])
-CQ = np.mean(answers[0:3])
-TS = np.mean(answers[3:6])
-CR = np.mean(answers[6:9])
-RB = np.mean(answers[12:14])
-SV = np.mean(answers[14:16])
-MR = np.mean(answers[16:18])
-AP = np.mean(answers[18:20])
+EI = np.mean(processed_answers[9:12])
+CQ = np.mean(processed_answers[0:3])
+TS = np.mean(processed_answers[3:6])
+CR = np.mean(processed_answers[6:9])
+RB = np.mean(processed_answers[12:14])
+SV = np.mean(processed_answers[14:16])
+MR = np.mean(processed_answers[16:18])
+AP = np.mean(processed_answers[18:20])
 
 sections = {
     "Emotional Intimacy": EI,
@@ -173,19 +179,25 @@ if st.session_state.evaluated:
 
     input_data = pd.DataFrame([feature_dict])
     input_data = input_data[model.feature_names_in_]
-    probability = model.predict_proba(input_data)[0][1] * 100
+
+    ml_probability = model.predict_proba(input_data)[0][1] * 100
+
+    # -------- HYBRID COMPATIBILITY FIX --------
+    logical_score = (np.mean(processed_answers) / 5) * 100
+    final_probability = (logical_score * 0.6) + (ml_probability * 0.4)
+    final_probability = max(0, min(100, final_probability))
 
     st.markdown("<div class='glass'>", unsafe_allow_html=True)
 
     counter_placeholder = st.empty()
-    for i in range(int(probability)+1):
+    for i in range(int(final_probability)+1):
         counter_placeholder.markdown(
             f"<div class='score-text'>Compatibility Score: {i}%</div>",
             unsafe_allow_html=True
         )
         time.sleep(0.01)
 
-    st.progress(int(probability))
+    st.progress(int(final_probability))
 
     st.markdown("### 📊 Section-wise Scores")
     for section, score in sections.items():
@@ -252,7 +264,7 @@ if st.session_state.evaluated:
         styles["Normal"]))
     elements.append(Spacer(1, 0.2 * inch))
     elements.append(Paragraph(
-        f"Compatibility Score: {round(probability,2)}%",
+        f"Compatibility Score: {round(final_probability,2)}%",
         styles["Heading2"]))
     elements.append(Spacer(1, 0.3 * inch))
 
